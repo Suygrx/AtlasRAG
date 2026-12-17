@@ -1,0 +1,70 @@
+[project]
+name = "atlasrag-backend"
+version = "0.1.0"
+description = "AtlasRAG V2.0 后端服务"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    # asyncio extra 保证 greenlet 一并安装（SQLAlchemy 新版在部分平台上不再默认带
+    # greenlet，2026-09-25 服务器 fresh venv 重建后 migrate/后端全部 ImportError 崩溃）；
+    # <2.1 钉住已验证的 2.0 系（本地已知良好 2.0.54 + greenlet 3.5.6）。
+    "sqlalchemy[asyncio]>=2.0.35,<2.1",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+    "redis>=5.2.0",
+    "celery>=5.4.0",
+    "httpx>=0.27.0",
+    "json-repair>=0.30.0",
+    "igraph>=0.11.0",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "python-multipart>=0.0.12",
+    "qdrant-client>=1.12.0,<1.13",
+    "neo4j>=5.25.0",
+    "elasticsearch[async]>=8.16.0,<9",
+    "aiohttp>=3.9.0,<4",
+    "minio>=7.2.0",
+    "pillow>=10.4.0",
+    # LangChain
+    "langchain>=0.3.0,<1.0.0",
+    "langchain-openai>=0.2.0,<1.0.0",
+    "langgraph>=0.2.0,<1.0.0",
+    # HITL（混合意图确认）的挂起态持久化：langgraph 的 Postgres 检查点存储。
+    # 版本约束的口径：postgres 包 2.x 搭配 langgraph-checkpoint 2.x（langgraph 0.6.11 要求
+    # langgraph-checkpoint<4.0.0）；装 3.x 会拉到 checkpoint 4.x 并触发依赖冲突。
+    "langgraph-checkpoint-postgres>=2.0.0,<3.0.0",
+    # 检查点走 psycopg v3（与业务库的 asyncpg 是两套驱动，DSN 需剥方言前缀）
+    "psycopg[binary,pool]>=3.2.0,<4.0.0",
+    # Langfuse：自托管 v4（OTel，2026-09-27 服务端由 v2.95 升级，见 deploy/langfuse-v4/）。
+    # 代码使用 v4 顶层 API（observe / propagate_attributes / start_observation）；
+    # v2.95 时代 SDK 曾需 <3.0，升级前 SDK4+服务端2 组合曾致 ingestion 静默 404。
+    "langfuse>=4.0.0,<5.0.0",
+    # RAG 评估（ragas 0.4.x：TestsetGenerator 自动出题 + 评估指标，生产必装）
+    "ragas>=0.4.0,<0.5.0",
+    # ragas 出题的字符串距离计算（transform 去重相似度）必需，但 ragas 声明为
+    # 可选依赖不随主包安装；缺失时报 ImportError: rapidfuzz is required
+    "rapidfuzz>=3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "ruff>=0.7.0",
+    # 测试套件的异步 SQLite 内存库依赖（tests 里 async engine 用），2026-09-19 补录
+    "aiosqlite>=0.20.0",
+]
+
+# ============================================================
+# 包发现配置（src-layout）：源代码位于 backend/src/app
+# pyproject.toml 与 src/ 同级，因此 where 指向 src
+# ============================================================
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["app*"]
+exclude = ["tests*", "alembic*", "*.egg-info*", "backend*"]

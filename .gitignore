@@ -1,0 +1,16 @@
+__pycache__/
+.env*
+node_modules/
+dist/
+.venv/
+*.tsbuildinfo
+*.pdf
+*.jsonl
+*.egg-info/
+*.docx
+*.xlsx
+*.sqlite*
+*.log
+*.zip
+**/data/
+**/uploads/
