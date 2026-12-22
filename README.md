@@ -2,7 +2,11 @@
 
 面向自有文档的知识库问答系统。支持文档解析与分块、全文与向量检索、知识图谱、多轮问答和引用溯源。前端使用 React 和 TypeScript，后端使用 FastAPI。
 
-本仓库仅提供应用源码和数据库迁移，不含预置语料、模型权重、评测集或生产部署配置。请使用自己有权处理的文档。
+本仓库提供应用源码、数据库迁移及 Compose 部署配置，不含预置语料、模型权重或评测集。请使用自己有权处理的文档。
+
+## Docker Compose 部署
+
+使用 [Docker Compose 部署指南](deploy/README.md) 启动应用、存储服务和独立 Nginx，生成首次管理员配置并进行 RAG 流程验收。推理模型服务需自行提供。
 
 ## 本地开发
 
@@ -14,6 +18,7 @@
 cd backend
 python -m pip install -e .
 alembic upgrade head
+# 全新数据库需要先创建管理员，参见部署指南。
 python serve.py
 ```
 

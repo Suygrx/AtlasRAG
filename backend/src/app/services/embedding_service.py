@@ -28,7 +28,7 @@ class EmbeddingService:
         settings = get_settings()
         self.base_url = (base_url or settings.embedding_base_url).rstrip("/")
         self.model = model or settings.embedding_model
-        self.api_key = api_key or settings.llm_api_key
+        self.api_key = settings.resolved_embedding_api_key if api_key is None else api_key
 
     @observe(name="llm.embed")
     async def embed_documents(

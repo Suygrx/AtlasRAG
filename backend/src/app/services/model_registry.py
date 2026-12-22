@@ -215,7 +215,7 @@ def _build_registry() -> list[ModelEntry]:
             model_type="reranker",
             spec=settings.reranker_model,
             base_url=settings.reranker_base_url,
-            probe=lambda: _probe_reranker(settings.reranker_base_url, settings.reranker_model, settings.llm_api_key),
+            probe=lambda: _probe_reranker(settings.reranker_base_url, settings.reranker_model, settings.resolved_reranker_api_key),
         ),
         ModelEntry(
             key="mineru-ocr",

@@ -177,6 +177,8 @@ async def document_preview_url(document_id: str, db: DatabaseSession, _user: dic
     文件流量不再经过后端进程，大文件预览不会占满业务带宽；
     URL 由持管理员凭据的后端签发且带过期时间，权限口径不变。
     """
+    if not get_settings().minio_direct_preview_enabled:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="使用后端文件预览")
     document = await KnowledgeService(db).get_document(document_id)
     file = getattr(document, "file", None)
     minio_url = getattr(file, "minio_url", None) if file else None

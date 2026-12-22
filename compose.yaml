@@ -1,0 +1,163 @@
+name: atlasrag
+x-app: &app
+  image: atlasrag-backend:local
+  build: ./backend
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment: &app-env
+    APP_ENV: production
+    DEBUG: "false"
+    SECRET_KEY: ${SECRET_KEY:?Generate .env with deploy/init_env.py}
+    POSTGRES_HOST: postgres
+    POSTGRES_USER: atlasrag
+    POSTGRES_DB: atlasrag
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+    CELERY_RESULT_BACKEND: redis://redis:6379/2
+    QDRANT_HOST: qdrant
+    ES_HOST: http://elasticsearch:9200
+    ES_USER: elastic
+    ES_PASSWORD: ${ELASTIC_PASSWORD:?Set ELASTIC_PASSWORD}
+    NEO4J_URI: bolt://neo4j:7687
+    NEO4J_PASSWORD: ${NEO4J_PASSWORD:?Set NEO4J_PASSWORD}
+    MINIO_DIRECT_PREVIEW_ENABLED: "false"
+    MINIO_ENDPOINT: minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-atlasrag}
+    MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    GPU_VRAM_CHECK_ENABLED: "false"
+    LLM_BASE_URL: ${LLM_BASE_URL:?Set LLM_BASE_URL}
+    LLM_API_KEY: ${LLM_API_KEY:-not-needed}
+    LLM_MODEL: ${LLM_MODEL:?Set LLM_MODEL}
+    LLM_MODEL_HISTORY_REQUIREMENTS: ${LLM_MODEL:?Set LLM_MODEL}
+    EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:?Set EMBEDDING_BASE_URL}
+    EMBEDDING_API_KEY: "${EMBEDDING_API_KEY:-}"
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+    RERANKER_BASE_URL: ${RERANKER_BASE_URL:-http://host.docker.internal:8020}
+    RERANKER_API_KEY: "${RERANKER_API_KEY:-}"
+    RERANKER_MODEL: ${RERANKER_MODEL:-bge-reranker-v2-m3}
+    MINERU_API_URL: ${MINERU_API_URL:-http://host.docker.internal:8040}
+    VLM_BASE_URL: ${VLM_BASE_URL:-http://host.docker.internal:8030/v1}
+    VLM_MODEL: ${VLM_MODEL:-qwen2.5-vl}
+    LLM_LOCAL_BASE_URL: ${LLM_LOCAL_BASE_URL:-http://host.docker.internal:11434/v1}
+    LLM_VLLM_BASE_URL: ${LLM_VLLM_BASE_URL:-http://host.docker.internal:8000/v1}
+    EVALUATION_LLM_BASE_URL: ${EVALUATION_LLM_BASE_URL:-http://host.docker.internal:8000/v1}
+    EVALUATION_LLM_MODEL: ${EVALUATION_LLM_MODEL:-qwen3-32b}
+  volumes:
+    - uploads:/app/src/data
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: atlasrag
+      POSTGRES_DB: atlasrag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlasrag -d atlasrag"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  qdrant:
+    image: qdrant/qdrant:v1.12.6
+    volumes: [qdrant_data:/qdrant/storage]
+    restart: unless-stopped
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.16.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Set ELASTIC_PASSWORD}
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    volumes: [es_data:/usr/share/elasticsearch/data]
+    restart: unless-stopped
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
+    volumes: [neo4j_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+  minio:
+    image: atlasrag-minio:local
+    build: ./deploy/minio
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-atlasrag}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    volumes: [minio_data:/data]
+    restart: unless-stopped
+  init:
+    <<: *app
+    environment:
+      <<: *app-env
+      ADMIN_PHONE: ${ADMIN_PHONE:?Set ADMIN_PHONE}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+    command: ["python", "deploy_init.py"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      neo4j: {condition: service_healthy}
+      elasticsearch: {condition: service_started}
+      qdrant: {condition: service_started}
+      minio: {condition: service_started}
+    restart: "no"
+  api:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+  worker:
+    <<: *app
+    command: ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "--loglevel=INFO", "-Q", "pipeline", "--pool=solo", "--concurrency=1", "-n", "pipeline@%h"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+  worker-light:
+    <<: *app
+    command: ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "--loglevel=INFO", "-Q", "light", "--pool=solo", "--concurrency=1", "-n", "light@%h"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+  beat:
+    <<: *app
+    command: ["celery", "-A", "app.tasks.celery_app:celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+  web:
+    build: ./frontend
+    ports: ["${BIND_HOST:-127.0.0.1}:${WEB_PORT:-18080}:80"]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  es_data:
+  neo4j_data:
+  minio_data:
+  uploads:
