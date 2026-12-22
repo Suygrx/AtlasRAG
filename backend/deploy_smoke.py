@@ -57,6 +57,25 @@ def run(base, phone, password, timeout, storage_only, retrieval_only):
         require(source_path, "Upload did not return a stored file path.")
         call(client, "POST", doc_path + "/parse", data={"file_path": source_path, "mode": "txt"})
         wait_document(client, doc_path, "parsed", timeout)
+        # The API intentionally refuses to publish documents without the three
+        # required L3 human-confirmed metadata fields. This is our own generated
+        # fictional test content, so approve only its own review rows.
+        not_reviewed = client.post(doc_path + "/review", data={"review_status": "approved"})
+        require(not_reviewed.status_code == 409, "Unconfirmed L3 review must be rejected")
+        review_queue = call(client, "GET", "admin/metadata/review-queue", params={
+            "target_type": "document", "target_id": doc_id, "status": "pending", "page_size": 100})
+        pending = {r["field"]: r for r in review_queue["reviews"]
+                   if r["target_type"] == "document" and r["target_id"] == doc_id}
+        metadata = {
+            "authority_level": "unofficial",
+            "permission_level": "admin_only",
+            "copyright": "虚构合成测试资料，仅用于本次部署验收，不对外传播",
+        }
+        for field, value in metadata.items():
+            require(field in pending, f"Missing L3 review row for {field}")
+            call(client, "POST", "admin/metadata/approve", json={
+                "review_id": pending[field]["review_id"], "value": value,
+                "comment": "仅确认本次生成的合成测试资料"})
         call(client, "POST", doc_path + "/review", data={"review_status": "approved"})
         print("PASS creation + upload + text parse + review", flush=True)
         if storage_only:
