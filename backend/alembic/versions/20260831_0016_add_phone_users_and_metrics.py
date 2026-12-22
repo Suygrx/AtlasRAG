@@ -10,11 +10,8 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-SUPER_ADMIN_PASSWORD_HASH = "$2b$12$c0i8iovrc6TjFLoiHn5KBOm9a.Zqpyx2pNgKi8Y6WTtpgbihS9FW."
-
-
 def upgrade() -> None:
-    """创建手机号用户表、平台统计事件表并初始化超级管理员。"""
+    """创建手机号用户表和平台统计事件表；管理员由部署初始化脚本创建。"""
     op.create_table(
         "users",
         sa.Column("id", sa.String(length=64), primary_key=True),
@@ -56,23 +53,6 @@ def upgrade() -> None:
     op.create_index("ix_platform_metrics_type_date", "platform_metric_events", ["event_type", "event_date"])
     op.create_index("ix_platform_metrics_occurred", "platform_metric_events", ["occurred_at"])
 
-    conn = op.get_bind()
-    exists = conn.execute(
-        sa.text("SELECT 1 FROM users WHERE phone = :phone").bindparams(phone="17513867956")
-    ).scalar_one_or_none()
-    if exists is None:
-        conn.execute(
-            sa.text(
-                "INSERT INTO users (id, phone, password_hash, display_name, roles, status, is_system) "
-                "VALUES (:id, :phone, :password_hash, :display_name, CAST(:roles AS jsonb), 'active', true)"
-            ).bindparams(
-                id="usr_super_admin",
-                phone="17513867956",
-                password_hash=SUPER_ADMIN_PASSWORD_HASH,
-                display_name="超级管理员",
-                roles='["super_admin", "knowledge_admin", "system_admin"]',
-            )
-        )
 
 
 def downgrade() -> None:

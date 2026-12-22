@@ -28,7 +28,7 @@ class RerankerService:
         settings = get_settings()
         self.base_url = (base_url or settings.reranker_base_url).rstrip("/")
         self.model = model or settings.reranker_model
-        self.api_key = api_key or settings.llm_api_key
+        self.api_key = settings.resolved_reranker_api_key if api_key is None else api_key
 
 
         raw_timeout = settings.reranker_timeout_seconds if timeout is None else timeout

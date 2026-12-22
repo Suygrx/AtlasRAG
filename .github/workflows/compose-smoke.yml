@@ -1,0 +1,46 @@
+name: Compose smoke (synthetic retrieval only)
+on:
+  pull_request:
+    paths:
+      - "compose.yaml"
+      - ".env.example"
+      - "backend/**"
+      - "frontend/**"
+      - "deploy/**"
+      - ".github/workflows/compose-smoke.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable credentials
+        run: python3 deploy/init_env.py --admin-phone 13800000000
+      - name: Validate compose file
+        run: docker compose config --quiet
+      - name: Configure Linux runner for single-node Elasticsearch
+        run: sudo sysctl -w vm.max_map_count=262144
+      - name: Start isolated test embedding endpoint
+        run: |
+          nohup python3 deploy/fixture_embedding.py > /tmp/atlas-fixture.log 2>&1 &
+          # Let the runner's process survive the step; this is only a test fixture.
+          sleep 1
+      - name: Build and start application stack
+        run: docker compose up -d --build
+      - name: Wait for web gateway
+        run: |
+          timeout 300 bash -c 'until curl -fsS http://127.0.0.1:18080/health >/dev/null && curl -fsS http://127.0.0.1:18080/atlasrag/ >/dev/null; do sleep 5; done'
+      - name: Exercise upload, parse, index, keyword/vector/hybrid search
+        run: docker compose run --rm --no-deps init python deploy_smoke.py --retrieval-only
+      - name: Diagnostic service states
+        if: always()
+        run: docker compose ps -a
+      - name: Diagnostic logs (no .env or credentials)
+        if: failure()
+        run: docker compose logs --tail=100 init api worker worker-light web
+      - name: Clean up disposable CI stack
+        if: always()
+        run: docker compose down -v

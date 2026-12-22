@@ -242,7 +242,7 @@ class TestsetService:
                 api_key=settings.llm_api_key,
             )
             embed_client = AsyncOpenAI(
-                base_url=settings.embedding_base_url, api_key=settings.llm_api_key
+                base_url=settings.embedding_base_url, api_key=settings.resolved_embedding_api_key or "not-needed"
             )
         except ImportError as exc:
             raise RuntimeError(_install_hint()) from exc

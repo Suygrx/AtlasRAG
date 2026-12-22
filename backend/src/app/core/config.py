@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     minio_bucket: str = "atlasrag"
 
 
+    minio_direct_preview_enabled: bool = True
     minio_public_endpoint: str | None = None
     minio_public_secure: bool | None = None
     document_preview_url_ttl_seconds: int = 3600
@@ -399,9 +400,11 @@ class Settings(BaseSettings):
 
     embedding_base_url: str = "http://localhost:8001/v1"
     embedding_model: str = "bge-m3"
+    embedding_api_key: str | None = None
 
     reranker_base_url: str = "http://localhost:8020"
     reranker_model: str = "bge-reranker-v2-m3"
+    reranker_api_key: str | None = None
 
 
 
@@ -444,6 +447,14 @@ class Settings(BaseSettings):
     skills_gate_eval_max_age_days: int = 7
 
     skills_resource_budget: int = 1500
+
+    @property
+    def resolved_embedding_api_key(self) -> str:
+        return self.llm_api_key if self.embedding_api_key is None else self.embedding_api_key
+
+    @property
+    def resolved_reranker_api_key(self) -> str:
+        return self.llm_api_key if self.reranker_api_key is None else self.reranker_api_key
 
     model_config = SettingsConfigDict(
         env_file=str(_ENV_FILE), env_file_encoding="utf-8"
